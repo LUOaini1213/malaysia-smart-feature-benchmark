@@ -96,20 +96,52 @@ class HeadlineNumbers(unittest.TestCase):
         self.assertEqual(summary_value("纯电(electric)", "2026年1-8月"), "8.38")
         self.assertEqual(summary_value("纯电中来自BYD/Tesla以外品牌(下限)", "2026年1-8月"), "76.41")
 
+    def quoted(self) -> dict[str, str]:
+        """The quoted figures, formatted from the CSV."""
+        early, late, growth = "2025年1-8月", "2026年1-8月", "登记量或同比%"
+        return {
+            "total": f"{int(summary_value('全市场', '2025-01至2026-08', growth)):,}",
+            "cj25": summary_value("Chery+Jetour", early) + "%",
+            "cj26": summary_value("Chery+Jetour", late) + "%",
+            "cj_yoy": "+" + summary_value("Chery+Jetour", YOY, growth) + "%",
+            "jetour": "+" + summary_value("Jetour", YOY, growth) + "%",
+            "chery": "+" + summary_value("Chery", YOY, growth) + "%",
+            "ev25": summary_value("纯电(electric)", early) + "%",
+            "ev26": summary_value("纯电(electric)", late) + "%",
+            "ev_other": f"{float(summary_value('纯电中来自BYD/Tesla以外品牌(下限)', late)):.1f}%",
+        }
+
+    def assert_sentences(self, name: str, templates: tuple[str, ...]):
+        # Whole phrases, not bare numbers: each figure appears more than once per file,
+        # so a bare search would still pass after one of the copies is edited.
+        text = read_text(name)
+        for t in templates:
+            with self.subTest(sentence=t):
+                self.assertIn(t.format(**self.quoted()), text)
+
     def test_readme_quotes_summary(self):
-        readme = read_text("README.md")
-        for s in ("1,436,804", "3.92%", "5.07%", "+538.6%", "+3.7%", "4.24%", "8.38%"):
-            with self.subTest(s=s):
-                self.assertIn(s, readme)
+        self.assert_sentences("README.md", (
+            "(Jan–Aug 2025 vs 2026), mostly from Jetour ({jetour}; Chery brand {chery})",
+            "Aug 2026, {total} registrations)",
+            "Chery+Jetour registration share rose from {cj25} to {cj26}",
+            "battery-EV share rose from {ev25} to {ev26}",
+            "共 {total} 次登记",
+            "Chery+Jetour 的份额从 {cj25} 升到 {cj26}",
+            "其中 Jetour {jetour}，Chery 品牌 {chery}",
+            "纯电份额从 {ev25} 翻倍到 {ev26}",
+        ))
         # the derived AEB ceiling: 16 of 23.5 Safety Assist points
         self.assertEqual(round(100 * 16 / 23.5), 68)
-        self.assertIn("68%", readme)
+        self.assert_sentences("README.md", ("tops out at about 68% against a 75%", "最多约 68%，达不到 5 星门槛 75%"))
 
     def test_report_summary_quotes_summary(self):
-        report = read_text("report.md")
-        for s in ("3.92%", "5.07%", "+32.8%", "+538.6%", "+3.7%", "4.24%", "8.38%", "76.4%", "1,436,804"):
-            with self.subTest(s=s):
-                self.assertIn(s, report)
+        self.assert_sentences("report.md", (
+            "共 {total} 次登记",
+            "从 2025 年 1–8 月的 {cj25} 升到 2026 年同期的 {cj26}，同比 {cj_yoy}",
+            "其中 Jetour {jetour}，Chery 品牌 {chery}",
+            "同期纯电份额从 {ev25} 升到 {ev26}",
+            "至少 {ev_other} 不是 BYD 或 Tesla 的",
+        ))
 
     def test_report_table_3_3(self):
         rows = {r[0]: r[1:] for r in md_table(read_text("report.md"), "### 3.3")}
